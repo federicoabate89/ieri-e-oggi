@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ieri e oggi</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icona-192.png">
+<link rel="apple-touch-icon" href="icona-192.png">
+<meta name="theme-color" content="#1b1714">
+<meta name="robots" content="noindex,nofollow">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#1b1714;color:#2b1f14;font:17px/1.4 "Segoe UI",Roboto,system-ui,sans-serif}
+main{width:min(400px,calc(100vw - 24px));margin:max(12px,16vh) auto 24px;padding:20px 18px;background:#f3e6cd;border-radius:14px}
+h1{margin:0;font-size:24px;line-height:1.2}p{margin:8px 0 0}
+form{margin-top:16px;display:grid;gap:10px}form[hidden]{display:none}label{font-weight:600}
+input,button{font:inherit;min-height:50px;border-radius:10px;width:100%}
+input{border:1px solid #6b5a46;background:#fffaf0;color:inherit;padding:0 12px}
+button{border:0;background:#4d6b3c;color:#fffaf0;font-weight:600;cursor:pointer}button:disabled{opacity:.6;cursor:default}
+input:focus-visible,button:focus-visible{outline:3px solid #1d5fd1;outline-offset:2px}
+#n{font-size:15px}#n.no{font-weight:600;color:#9c1f14}
+</style>
+</head>
+<body>
+<main>
+  <h1>Ieri e oggi</h1>
+  <p>Le carte antiche della Campania sulle foto di oggi.</p>
+  <form id="f" hidden>
+    <label for="p">Parola d’ordine</label>
+    <input id="p" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="quattro parole" aria-describedby="n">
+    <button id="b">Apri</button>
+  </form>
+  <p id="n" role="status">Apro…</p>
+  <noscript><p>Per vedere la mappa serve Chrome.</p></noscript>
+</main>
+<script>
+// La pagina vera e le carte sono in file chiusi (AES-GCM). La chiave si ricava dalla parola d'ordine e resta solo in questo telefono, in una forma che non si può copiare.
+(()=>{
+const D={"s":"gZ9cR5S1v0H/36FG/mGUKw==","g":600000,"f":"pagina-88839149c3.bin"},$=i=>document.getElementById(i),dì=(t,no)=>{$('n').textContent=t;$('n').className=no?'no':''};
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();window.INVITO=e});
+const magazzino=()=>new Promise((r,j)=>{const q=indexedDB.open('ieri-e-oggi',1);q.onupgradeneeded=()=>q.result.createObjectStore('chiave');q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});
+const memoria=async(modo,f)=>{const m=await magazzino();return new Promise((r,j)=>{const t=m.transaction('chiave',modo),q=f(t.objectStore('chiave'));t.oncomplete=()=>{m.close();r(q.result)};t.onerror=t.onabort=()=>{m.close();j(t.error)}})};
+// maiuscole, accenti, trattini e spazi in più non contano
+const piana=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const ricava=async s=>crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:Uint8Array.from(atob(D.s),c=>c.charCodeAt(0)),iterations:D.g},await crypto.subtle.importKey('raw',new TextEncoder().encode(piana(s)),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['decrypt']);
+let chiusa=null;
+const scarica=async()=>{if(!chiusa){const r=await fetch(D.f);if(!r.ok)throw Error('rete');chiusa=new Uint8Array(await r.arrayBuffer())}return chiusa};
+async function apri(k){let b;try{b=await scarica()}catch(_){return'rete'}
+  let x;try{x=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},k,b.subarray(12))}catch(_){return'no'}
+  const t=await new Response(new Blob([x]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  await memoria('readwrite',m=>m.put(k,'k')).catch(()=>{});
+  window.CHIAVE=k;document.open();document.write(t);document.close();return''}
+function chiedi(t,no){$('f').hidden=false;$('b').disabled=false;dì(t,no)}
+$('f').onsubmit=async e=>{e.preventDefault();if(!piana($('p').value))return $('p').focus();$('b').disabled=true;dì('Apro…');const r=await ricava($('p').value).then(apri);
+  if(r==='no')chiedi('Non è questa. Sono quattro parole separate da uno spazio: riprova.',true);else if(r==='rete')chiedi('Per la prima apertura serve internet. Controlla la rete e tocca «Apri».',true)};
+(async()=>{
+  if(!isSecureContext||!crypto.subtle||!('DecompressionStream'in window))return dì('Questo browser è troppo vecchio: aggiorna Chrome e riapri la pagina.',true);
+  let k=null;try{k=await memoria('readonly',m=>m.get('k'))}catch(_){}
+  const prova=async()=>{const r=await apri(k);if(r==='no')chiedi('La parola d’ordine è cambiata: scrivi quella nuova.');else if(r==='rete'){dì('Serve internet: riprovo da sola.',true);setTimeout(prova,5000)}};
+  if(k)prova();else chiedi('Si scrive una volta sola: poi questo telefono se la ricorda.')})();
+})();
+</script>
+</body>
+</html>
